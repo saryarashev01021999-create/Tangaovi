@@ -83,7 +83,7 @@ function endGame(){
   document.getElementById('again').onclick = ()=> maybeAd(startGame);
   document.getElementById('share').onclick = ()=>{
     const text = 'Tanga Ovi o\'yinida ' + score + ' ball oldim! Mendan o\'zib keta olasanmi? 🪙';
-    const BOT_LINK = 'https://t.me/YOUR_BOT/YOUR_APP';
+    const BOT_LINK = 'https://t.me/Tangaovi_uz_bot/Play';
     const url = 'https://t.me/share/url?url=' + encodeURIComponent(BOT_LINK) + '&text=' + encodeURIComponent(text);
     if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
   };
