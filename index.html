@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tanga Ovi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#1b1f3b;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  canvas{display:block;width:100%;height:100%}
+  #ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(15,18,45,.88);padding:24px;box-sizing:border-box}
+  #ui.hidden{display:none}
+  h1{font-size:34px;margin:0 0 8px}
+  p{margin:6px 0;opacity:.85;font-size:16px;line-height:1.4}
+  .big{font-size:56px;font-weight:800;margin:10px 0;color:#ffd54a}
+  button{margin-top:18px;padding:14px 38px;font-size:20px;font-weight:700;border:0;border-radius:14px;background:#ffd54a;color:#222;cursor:pointer}
+  button.sec{background:#3a3f6b;color:#fff;font-size:16px;padding:10px 24px;margin-top:10px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <h1>🪙 Tanga Ovi</h1>
+  <p>Tangalarga bosing 🪙<br>Bombalarga bosmang 💣</p>
+  <p>Vaqt: 30 soniya</p>
+  <p id="best"></p>
+  <button id="start">Boshlash</button>
+</div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try{tg.setHeaderColor('#1b1f3b');tg.setBackgroundColor('#1b1f3b');}catch(e){} }
+const haptic = (t)=>{ try{ tg.HapticFeedback.impactOccurred(t||'light'); }catch(e){} };
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const ui = document.getElementById('ui');
+let W, H, dpr;
+function resize(){
+  dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resize); resize();
+
+let best = 0;
+try { best = parseInt(localStorage.getItem('best')||'0',10) || 0; } catch(e){}
+const bestEl = document.getElementById('best');
+const showBest = ()=> bestEl.textContent = best ? ('Eng yaxshi natija: ' + best) : '';
+showBest();
+
+const DURATION = 30;
+let state = 'menu', items = [], pops = [], score = 0, timeLeft = DURATION, spawnT = 0, last = 0, shake = 0, gamesPlayed = 0;
+
+function startGame(){
+  items = []; pops = []; score = 0; timeLeft = DURATION; spawnT = 0; shake = 0;
+  state = 'play'; ui.classList.add('hidden'); last = performance.now();
+}
+
+function spawn(){
+  const progress = 1 - timeLeft/DURATION;
+  const r = 26 + Math.random()*10;
+  const bomb = Math.random() < 0.18 + progress*0.12;
+  items.push({
+    x: r + Math.random()*(W-2*r), y: -r, r,
+    vy: (140 + Math.random()*90) * (1 + progress*0.9),
+    bomb, gold: !bomb && Math.random() < 0.1
+  });
+}
+
+function endGame(){
+  state = 'over';
+  const newBest = score > best;
+  if (newBest){ best = score; try{localStorage.setItem('best', best);}catch(e){} }
+  gamesPlayed++;
+  ui.innerHTML =
+    '<h1>Vaqt tugadi!</h1>' +
+    '<div class="big">' + score + '</div>' +
+    '<p>' + (newBest ? '🏆 Yangi rekord!' : 'Eng yaxshi: ' + best) + '</p>' +
+    '<button id="again">Qayta o\'ynash</button>' +
+    '<button class="sec" id="share">Do\'stlarga yuborish</button>';
+  ui.classList.remove('hidden');
+  document.getElementById('again').onclick = ()=> maybeAd(startGame);
+  document.getElementById('share').onclick = ()=>{
+    const text = 'Tanga Ovi o\'yinida ' + score + ' ball oldim! Mendan o\'zib keta olasanmi? 🪙';
+    const BOT_LINK = 'https://t.me/YOUR_BOT/YOUR_APP';
+    const url = 'https://t.me/share/url?url=' + encodeURIComponent(BOT_LINK) + '&text=' + encodeURIComponent(text);
+    if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+  };
+}
+
+const ADSGRAM_BLOCK_ID = null;
+function maybeAd(next){
+  if (ADSGRAM_BLOCK_ID && window.Adsgram && gamesPlayed % 3 === 0){
+    try {
+      window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID }).show().then(next).catch(next);
+      return;
+    } catch(e){}
+  }
+  next();
+}
+document.getElementById('start').onclick = startGame;
+
+function hit(x, y){
+  if (state !== 'play') return;
+  for (let i = items.length-1; i >= 0; i--){
+    const it = items[i];
+    const dx = x-it.x, dy = y-it.y, rr = it.r + 14;
+    if (dx*dx + dy*dy <= rr*rr){
+      items.splice(i,1);
+      if (it.bomb){
+        score = Math.max(0, score-5); shake = 0.3; haptic('heavy');
+        pops.push({x:it.x,y:it.y,t:0,txt:'-5',col:'#ff6b6b'});
+      } else {
+        const pts = it.gold ? 5 : 1; score += pts; haptic('light');
+        pops.push({x:it.x,y:it.y,t:0,txt:'+'+pts,col:it.gold?'#ffd54a':'#9ff0a5'});
+      }
+      return;
+    }
+  }
+}
+cv.addEventListener('pointerdown', e=>{ e.preventDefault(); hit(e.clientX, e.clientY); });
+
+function loop(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (state === 'play'){
+    timeLeft -= dt;
+    if (timeLeft <= 0){ timeLeft = 0; endGame(); }
+    spawnT -= dt;
+    if (spawnT <= 0){ spawn(); spawnT = 0.55 - (1-timeLeft/DURATION)*0.3; }
+    items.forEach(it=> it.y += it.vy*dt);
+    items = items.filter(it=> it.y < H + it.r*2);
+    pops.forEach(p=> p.t += dt);
+    pops = pops.filter(p=> p.t < 0.7);
+    shake = Math.max(0, shake-dt);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function draw(){
+  ctx.save();
+  ctx.clearRect(0,0,W,H);
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#1b1f3b'); g.addColorStop(1,'#35306b');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  if (shake > 0) ctx.translate((Math.random()-.5)*10, (Math.random()-.5)*10);
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const it of items){
+    const r = it.r;
+    if (it.bomb){
+      ctx.beginPath(); ctx.arc(it.x, it.y+3, r, 0, Math.PI*2);
+      ctx.fillStyle = '#222'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ff4d4d'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(it.x - r*0.35, it.y - r*0.2, r*0.22, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(it.x + r*0.4, it.y - r*0.75);
+      ctx.quadraticCurveTo(it.x + r*0.8, it.y - r*1.3, it.x + r*1.1, it.y - r*1.1);
+      ctx.lineWidth = 4; ctx.strokeStyle = '#c9a66b'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(it.x + r*1.1, it.y - r*1.1, 6, 0, Math.PI*2);
+      ctx.fillStyle = (Math.floor(performance.now()/120)%2) ? '#ffd54a' : '#ff6b3d'; ctx.fill();
+      ctx.fillStyle = '#ff4d4d'; ctx.font = 'bold ' + (r*0.9) + 'px system-ui';
+      ctx.fillText('!', it.x, it.y+4);
+    } else {
+      const main = it.gold ? '#ff9f1c' : '#ffd54a';
+      ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, Math.PI*2);
+      ctx.fillStyle = main; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = it.gold ? '#c86b00' : '#d9a400'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(it.x, it.y, r*0.68, 0, Math.PI*2);
+      ctx.lineWidth = 2; ctx.strokeStyle = it.gold ? '#c86b00' : '#d9a400'; ctx.stroke();
+      ctx.fillStyle = it.gold ? '#c86b00' : '#b88700';
+      ctx.font = 'bold ' + (r*1.0) + 'px system-ui';
+      ctx.fillText(it.gold ? '5' : '$', it.x, it.y+1);
+    }
+  }
+  for (const p of pops){
+    ctx.globalAlpha = 1 - p.t/0.7;
+    ctx.font = 'bold 26px system-ui';
+    ctx.fillStyle = p.col;
+    ctx.fillText(p.txt, p.x, p.y - p.t*60);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  if (state === 'play'){
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 28px system-ui';
+    ctx.textAlign = 'left'; ctx.fillText('Ball: ' + score, 16, 16);
+    ctx.textAlign = 'right'; ctx.fillText('Vaqt: ' + Math.ceil(timeLeft), W-16, 16);
+    ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(16, 56, W-32, 6);
+    ctx.fillStyle = '#ffd54a'; ctx.fillRect(16, 56, (W-32)*(timeLeft/DURATION), 6);
+  }
+}
+requestAnimationFrame(t=>{ last = t; loop(t); });
+</script>
+</body>
+</html>
